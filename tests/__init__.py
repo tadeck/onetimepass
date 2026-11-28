@@ -1,6 +1,8 @@
 """
 Tests for ``onetimepass`` module
 """
+import base64
+import hashlib
 import time
 from datetime import datetime
 from unittest import TestCase
@@ -276,3 +278,42 @@ class TotpValidityTestCase(TestCase):
         secret = b'MFRGGZDFMZTWQ2LK'
         with freeze_time(datetime.now()):
             self.assertFalse(valid_totp(get_hotp(secret, 1), secret))
+
+
+class Rfc6238TestVectorsTestCase(TestCase):
+    """
+    The TOTP test values from RFC 6238, Appendix B, for all three hash
+    functions (8 digit tokens, 30 second step). The RFC text itself names only
+    the 20 byte SHA-1 seed; the 32 and 64 byte seeds are the ones from the
+    RFC's reference code and its erratum (the seed is the ASCII digits
+    "1234567890" repeated to the digest length).
+    """
+    SEEDS = {
+        'sha1': b'12345678901234567890',
+        'sha256': b'12345678901234567890123456789012',
+        'sha512': b'1234567890123456789012345678901234567890123456789012345678901234',
+    }
+    VECTORS = (
+        (59, (94287082, 46119246, 90693936)),
+        (1111111109, (7081804, 68084774, 25091201)),
+        (1111111111, (14050471, 67062674, 99943326)),
+        (1234567890, (89005924, 91819424, 93441116)),
+        (2000000000, (69279037, 90698825, 38618901)),
+        (20000000000, (65353130, 77737706, 47863826)),
+    )
+
+    def test_rfc6238_appendix_b(self):
+        """
+        Tokens for SHA-1, SHA-256 and SHA-512 match the RFC's published values
+        """
+        for clock, expected in self.VECTORS:
+            for name, token in zip(('sha1', 'sha256', 'sha512'), expected):
+                secret = base64.b32encode(self.SEEDS[name])
+                with self.subTest(algorithm=name, clock=clock):
+                    self.assertEqual(
+                        get_totp(
+                            secret, token_length=8, clock=clock,
+                            digest_method=getattr(hashlib, name),
+                        ),
+                        token,
+                    )
