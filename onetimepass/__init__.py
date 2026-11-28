@@ -117,7 +117,9 @@ def get_hotp(
         raise TypeError('Incorrect secret')
     msg = struct.pack('>Q', intervals_no)
     hmac_digest = hmac.new(key, msg, digest_method).digest()
-    ob = hmac_digest[19]
+    # RFC 4226, section 5.4: the offset is the low nibble of the last byte of
+    # the digest, whatever its length (20 bytes for SHA-1, 32 for SHA-256, ...)
+    ob = hmac_digest[-1]
     o = ob & 15
     token_base = struct.unpack('>I', hmac_digest[o:o + 4])[0] & 0x7fffffff
     token = token_base % (10 ** token_length)
